@@ -32,7 +32,7 @@ function applyLang() {
 }
 
 var IOS = iosUrl("6812717941"), PLAY = playUrl("com.nekarose.dumbojump", "dumbojump");
-var PLAY_LIVE = false;
+var PLAY_LIVE = true;
 // Redirect before first paint. If an in-app browser blocks it, the buttons below still work.
 if (!/[?&]stay\b/.test(location.search)) {
   if (IS_IOS) location.replace(IOS); else if (IS_ANDROID && PLAY_LIVE) location.replace(PLAY);

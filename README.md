@@ -5,8 +5,9 @@ Served at https://nekarose.github.io/games/
 | Path | What it does |
 |---|---|
 | `/games/` | Every game, with a button for this device's store |
+| `/games/dumboworld/` | Dumbo World: same as below |
 | `/games/dumbodrop/` | Dumbo Drop: iPhone → App Store, Android → Google Play, PC → both buttons |
-| `/games/dumbojump/` | Dumbo Jump (Google Play shows "coming soon" until the listing is public) |
+| `/games/dumbojump/` | Dumbo Jump: same |
 
 Add `?src=tiktok` (or `instagram`, `youtube`, …) to any link. On Android it reaches Google Play as the
 install referrer, so Firebase Analytics reports it as the first-user source.
