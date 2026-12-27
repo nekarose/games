@@ -51,7 +51,6 @@ header p{margin:6px 0 0;color:var(--muted);font-size:17px}
  color:#fff;font-size:17px;background:linear-gradient(180deg,#FFB43A 0%,#FF7A1A 100%);box-shadow:0 4px 0 rgba(20,20,70,.3)}
 .s.play{background:linear-gradient(180deg,#5ec8ff 0%,#2f7de0 100%)}
 .s svg{width:18px;height:18px;fill:currentColor}
-.s.only{font-size:19px;padding:11px 22px 9px}
 footer{text-align:center;color:var(--muted);font-size:14px;margin-top:22px}
 </style></head>
 <body><main>
@@ -98,10 +97,9 @@ document.querySelectorAll(".card").forEach(function (c) {
   var ios = c.querySelector(".ios"), play = c.querySelector(".play");
   ios.href = iosUrl(c.dataset.ios);
   play.href = playUrl(c.dataset.pkg, "hub_" + c.dataset.slug);
-  if (c.dataset.play === "0") { soon(play); if (IS_ANDROID) { ios.remove(); return; } }
-  // On a phone only that phone's store is useful: keep one big button.
-  if (IS_IOS) { play.remove(); ios.classList.add("only"); }
-  else if (IS_ANDROID) { ios.remove(); play.classList.add("only"); }
+  if (c.dataset.play === "0") soon(play);
+  // Always show both stores (owner, 2026-12-27); this phone's store comes first.
+  if (IS_ANDROID) ios.before(play);
 });
 </script>
 </body></html>

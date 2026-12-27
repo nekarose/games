@@ -4,7 +4,7 @@ Served at https://nekarose.github.io/games/
 
 | Path | What it does |
 |---|---|
-| `/games/` | Every game, with a button for this device's store |
+| `/games/` | Every game, with both store buttons (this phone's store first) |
 | `/games/dumboworld/` | Dumbo World: same as below |
 | `/games/dumbodrop/` | Dumbo Drop: iPhone → App Store, Android → Google Play, PC → both buttons |
 | `/games/dumbojump/` | Dumbo Jump: same |
