@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#05070d">
+<title>밤바다</title>
+<meta name="claude:search" content="A quiet interactive night-sea scene: a lone figure sits in a small boat under a crescent moon. Press and hold to brighten the lantern, release to set a small light drifting toward the horizon. Soft generated wave sounds and chimes. A slow, lonely mood piece, like a tiny ambient web game.">
+<style>
+html,body{margin:0;height:100%;background:#05070d;overflow:hidden;touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+#hint{position:fixed;left:0;right:0;bottom:calc(9vh + env(safe-area-inset-bottom));text-align:center;
+  font:300 14px/1.6 "Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;letter-spacing:.2em;
+  color:#8b95ad;opacity:0;transition:opacity 3s ease;pointer-events:none}
+#hint.on{opacity:.55}
+</style>
+</head><body>
+<canvas id="c"></canvas>
+<div id="hint">길게 눌러 불을 띄우세요</div>
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById("c"),g=cv.getContext("2d"),hint=document.getElementById("hint");
+var W=0,H=0,DPR=1,HZ=0;               // HZ = horizon y
+var stars=[],lights=[],t0=performance.now(),last=t0;
+var holding=false,charge=0,released=0,answered=false,answer=null;
+var reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;
+  g.setTransform(DPR,0,0,DPR,0,0);HZ=H*0.56;
+  stars=[];var n=Math.round(W*HZ/5000);
+  for(var i=0;i<n;i++)stars.push({x:Math.random()*W,y:Math.random()*HZ*0.95,r:Math.random()*1.1+0.2,p:Math.random()*6.28,s:0.3+Math.random()*0.7});
+}
+addEventListener("resize",resize);resize();
+
+/* ---------- sound: waves from filtered noise, a soft tone per light ---------- */
+var A=null,master=null;
+function startAudio(){
+  if(A){if(A.state==="suspended")A.resume();return;}
+  var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  A=new AC();master=A.createGain();master.gain.value=0;master.connect(A.destination);
+  master.gain.linearRampToValueAtTime(0.9,A.currentTime+4);
+  var len=A.sampleRate*4,buf=A.createBuffer(1,len,A.sampleRate),d=buf.getChannelData(0),b=0;
+  for(var i=0;i<len;i++){b=(b+0.02*(Math.random()*2-1))/1.02;d[i]=b*3.5;}  // brown-ish noise
+  function waveLayer(freq,rate,depth,base){
+    var src=A.createBufferSource();src.buffer=buf;src.loop=true;
+    src.playbackRate.value=0.9+Math.random()*0.2;
+    var f=A.createBiquadFilter();f.type="lowpass";f.frequency.value=freq;
+    var gn=A.createGain();gn.gain.value=base;
+    var lfo=A.createOscillator(),lg=A.createGain();lfo.frequency.value=rate;lg.gain.value=depth;
+    lfo.connect(lg);lg.connect(gn.gain);lfo.start();
+    src.connect(f);f.connect(gn);gn.connect(master);src.start(0,Math.random()*4);
+  }
+  waveLayer(420,0.11,0.16,0.2);   // slow swell
+  waveLayer(900,0.07,0.06,0.07);  // faint hiss of foam
+  // low drone, almost not there
+  var o=A.createOscillator(),og=A.createGain();o.type="sine";o.frequency.value=55;og.gain.value=0.025;
+  o.connect(og);og.connect(master);o.start();
+}
+var SCALE=[293.66,349.23,392,440,523.25]; // D minor pentatonic-ish
+function chime(pitch,vol,dur){
+  if(!A)return;var n=A.currentTime;
+  [1,2.01].forEach(function(m,i){
+    var o=A.createOscillator(),gn=A.createGain();o.type="sine";o.frequency.value=pitch*m;
+    gn.gain.setValueAtTime(0,n);gn.gain.linearRampToValueAtTime(vol/(i*3+1),n+0.04);
+    gn.gain.exponentialRampToValueAtTime(0.0001,n+dur);
+    o.connect(gn);gn.connect(master);o.start(n);o.stop(n+dur+0.1);
+  });
+}
+
+/* ---------- input: one slow action ---------- */
+function down(e){e.preventDefault();startAudio();holding=true;}
+function up(){
+  if(!holding)return;holding=false;
+  if(charge>0.25){
+    lights.push({x:lantern.x,y0:lantern.y,a:charge,age:0,dx:(Math.random()-0.5)*0.012,seed:Math.random()*99});
+    chime(SCALE[released%SCALE.length]/2,0.08*charge,4.5);
+    released++;hint.classList.remove("on");
+  }
+  charge=0;
+}
+cv.addEventListener("pointerdown",down);
+addEventListener("pointerup",up);addEventListener("pointercancel",up);
+addEventListener("keydown",function(e){if(e.code==="Space"&&!e.repeat)down(e);});
+addEventListener("keyup",function(e){if(e.code==="Space")up();});
+setTimeout(function(){if(!released)hint.classList.add("on");},2500);
+
+function boatX(){return W*0.5;}
+function waveY(x,t,amp){return Math.sin(x*0.012+t*0.5)*amp+Math.sin(x*0.031-t*0.8)*amp*0.4;}
+
+/* ---------- draw ---------- */
+function frame(now){
+  var dt=Math.min((now-last)/1000,0.1);last=now;var t=(now-t0)/1000;
+  if(holding)charge=Math.min(1,charge+dt/3.2);   // 3 s to full
+  // sky
+  var sk=g.createLinearGradient(0,0,0,HZ);
+  sk.addColorStop(0,"#03040a");sk.addColorStop(0.7,"#0b1222");sk.addColorStop(1,"#18223a");
+  g.fillStyle=sk;g.fillRect(0,0,W,HZ+1);
+  // stars
+  for(var i=0;i<stars.length;i++){var s=stars[i];
+    var tw=reduce?0.6:0.45+0.35*Math.sin(t*s.s+s.p);
+    g.globalAlpha=tw*(1-s.y/HZ*0.7);g.fillStyle="#c9d3ec";
+    g.beginPath();g.arc(s.x,s.y,s.r,0,6.283);g.fill();}
+  g.globalAlpha=1;
+  // moon, low and dim
+  var mx=W*0.78,my=HZ*0.32,mr=Math.max(14,Math.min(W,H)*0.035);
+  var mg=g.createRadialGradient(mx,my,0,mx,my,mr*6);
+  mg.addColorStop(0,"rgba(190,200,225,.16)");mg.addColorStop(1,"rgba(190,200,225,0)");
+  g.fillStyle=mg;g.fillRect(mx-mr*6,my-mr*6,mr*12,mr*12);
+  g.drawImage(moonImg(mr),mx-mr-2,my-mr-2);
+  // sea
+  var se=g.createLinearGradient(0,HZ,0,H);
+  se.addColorStop(0,"#121a2c");se.addColorStop(1,"#03050a");
+  g.fillStyle=se;g.fillRect(0,HZ,W,H-HZ);
+  // moon path on water
+  for(var k=0;k<40;k++){var yy=HZ+4+k*k*(H-HZ)/1700;if(yy>H)break;
+    var w=(8+k*2.2)*(0.6+0.4*Math.sin(t*0.9+k*1.7));
+    g.globalAlpha=0.10*(1-k/40);g.fillStyle="#b9c4dd";
+    g.fillRect(mx-w/2+Math.sin(t*0.6+k)*4,yy,w,1+k*0.05);}
+  g.globalAlpha=1;
+  // wave lines
+  g.strokeStyle="rgba(120,140,175,.10)";g.lineWidth=1;
+  for(var r=0;r<14;r++){var py=HZ+Math.pow(r/14,1.8)*(H-HZ),amp=0.5+r*0.35;
+    g.beginPath();for(var x=0;x<=W;x+=12){var y=py+waveY(x+r*40,t+r,amp);x?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}
+  // horizon haze
+  var hz=g.createLinearGradient(0,HZ-30,0,HZ+30);
+  hz.addColorStop(0,"rgba(40,52,80,0)");hz.addColorStop(.5,"rgba(40,52,80,.25)");hz.addColorStop(1,"rgba(40,52,80,0)");
+  g.fillStyle=hz;g.fillRect(0,HZ-30,W,60);
+
+  // drifting lights: shrink toward the horizon, fade, reflect
+  for(var j=lights.length-1;j>=0;j--){var L=lights[j];L.age+=dt;
+    var targetY=HZ+2,k2=1-Math.exp(-L.age/14);
+    var y0=L.y0+8,ly=y0+(targetY-y0)*k2+waveY(L.x,t,1.5);
+    L.x+= (L.dx*W*dt*(1-k2)) + Math.sin(t*0.3+L.seed)*0.05;
+    var sc=1-k2*0.92,flick=0.85+0.15*Math.sin(t*7+L.seed)*Math.sin(t*3.1+L.seed*2);
+    var al=L.a*flick*Math.max(0,1-L.age/60);
+    if(al<=0.003){lights.splice(j,1);continue;}
+    glow(L.x,ly,22*sc+2,al,"255,196,120");
+    // reflection streak
+    g.globalAlpha=al*0.35;g.fillStyle="rgb(255,190,110)";
+    for(var q=1;q<6;q++)g.fillRect(L.x-3*sc+Math.sin(t*2+q)*1.5,ly+q*5*sc+4*sc,6*sc,1.2);
+    g.globalAlpha=1;}
+
+  // the answer: once, after five lights, far away on the horizon  [guess: payoff idea]
+  if(!answered&&released>=5&&lights.length===0){answered=true;answer={age:0,x:W*(0.12+Math.random()*0.2)};}
+  if(answer){answer.age+=dt;var aa=answer.age;
+    var av=aa<4?0:aa<7?(aa-4)/3:aa<10?1:aa<14?1-(aa-10)/4:0;
+    if(aa>4&&aa-dt<=4)setTimeout(function(){chime(SCALE[4],0.03,7);},0);
+    if(av>0)glow(answer.x,HZ-1,6,av*0.8,"255,214,160");
+    if(aa>14)answer=null;}
+
+  // boat silhouette, gently rocking
+  var bx=boatX(),by=HZ+(H-HZ)*0.62,rock=reduce?0:Math.sin(t*0.7)*0.035,bob=waveY(bx,t,3);
+  var bs=Math.max(0.7,Math.min(W,H)/520);
+  g.save();g.translate(bx,by+bob);g.rotate(rock);g.scale(bs,bs);
+  g.fillStyle="#020306";
+  g.beginPath();g.moveTo(-70,-6);g.quadraticCurveTo(-60,14,-30,16);g.lineTo(34,16);g.quadraticCurveTo(64,12,76,-10);
+  g.lineTo(-70,-6);g.fill();
+  // seated figure
+  g.beginPath();g.ellipse(-12,-24,10,19,0,0,6.283);g.fill();
+  g.beginPath();g.arc(-11,-48,7.5,0,6.283);g.fill();
+  // lantern pole
+  g.fillRect(38,-46,2,40);g.fillRect(38,-46,12,2);
+  var lit=0.25+charge*0.75;
+  g.restore();
+  // lantern glow (in world space so it stays round)
+  var lx=bx+Math.cos(rock)*49*bs-Math.sin(rock)*(-36*bs),ly2=by+bob+Math.sin(rock)*49*bs+Math.cos(rock)*(-36*bs);
+  lantern.x=lx;lantern.y=ly2;
+  glow(lx,ly2,(10+charge*26)*bs,lit,"255,190,110");
+  if(holding){g.globalAlpha=0.12*charge;g.fillStyle="rgb(255,180,100)";
+    for(var q2=1;q2<8;q2++)g.fillRect(lx-4,ly2+60*bs+q2*6,8+Math.sin(t*3+q2)*3,1.3);g.globalAlpha=1;}
+
+  // vignette
+  var vg=g.createRadialGradient(W/2,H*0.55,Math.min(W,H)*0.3,W/2,H*0.55,Math.max(W,H)*0.85);
+  vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.6)");
+  g.fillStyle=vg;g.fillRect(0,0,W,H);
+  requestAnimationFrame(frame);
+}
+var moonC=null,moonR=0;
+function moonImg(r){   // crescent drawn off-screen so the cut-out stays transparent
+  if(moonC&&moonR===r)return moonC;moonR=r;moonC=document.createElement("canvas");
+  var s=Math.ceil(r*2+4);moonC.width=moonC.height=s;var m=moonC.getContext("2d");
+  m.fillStyle="#cfd6e6";m.beginPath();m.arc(r+2,r+2,r,0,6.283);m.fill();
+  m.globalCompositeOperation="destination-out";m.beginPath();m.arc(r+2+r*0.45,r+2-r*0.15,r*0.95,0,6.283);m.fill();
+  return moonC;
+}
+var lantern={x:0,y:0};
+function glow(x,y,r,a,rgb){
+  var gr=g.createRadialGradient(x,y,0,x,y,r*3);
+  gr.addColorStop(0,"rgba("+rgb+","+a+")");gr.addColorStop(0.25,"rgba("+rgb+","+a*0.35+")");gr.addColorStop(1,"rgba("+rgb+",0)");
+  g.fillStyle=gr;g.fillRect(x-r*3,y-r*3,r*6,r*6);
+  g.fillStyle="rgba(255,240,215,"+a+")";g.beginPath();g.arc(x,y,Math.max(1,r*0.18),0,6.283);g.fill();
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
